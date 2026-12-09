@@ -1,0 +1,27 @@
+# Site-specific configuration (copy config.example.sh to config.sh)
+config.sh
+
+# Pipeline outputs and data (never commit sequence data or results)
+work/
+logs/
+refs/
+*.fa
+*.fasta
+*.fa.gz
+*.fasta.gz
+*.fai
+*.fastq
+*.fastq.gz
+*.fq.gz
+*.bam
+*.bai
+*.cram
+*.paf
+*.sif
+*.h5
+
+# Python / OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/

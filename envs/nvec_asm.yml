@@ -1,0 +1,19 @@
+name: nvec_asm
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - hifiasm>=0.24
+  - hifiadapterfilt
+  - samtools>=1.20
+  - pigz
+  - seqkit
+  - nanoplot
+  - meryl=1.4
+  - genomescope2
+  - gfastats
+  - minimap2>=2.28
+  - ragtag>=2.1
+  - purge_dups
+  - bedtools
+  - python>=3.10

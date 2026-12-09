@@ -1,0 +1,20 @@
+name: nvec_qc
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - merqury
+  - meryl=1.4
+  - gfastats
+  - quast>=5.2
+  - minimap2>=2.28
+  - samtools>=1.20
+  - mosdepth
+  - inspector
+  - tidk>=0.2.6
+  - multiqc
+  - syri>=1.7
+  - plotsr>=1.1
+  - seqkit
+  - matplotlib
+  - python>=3.10

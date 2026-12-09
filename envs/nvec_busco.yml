@@ -1,0 +1,7 @@
+name: nvec_busco
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - busco>=5.8
+  - compleasm>=0.2.6

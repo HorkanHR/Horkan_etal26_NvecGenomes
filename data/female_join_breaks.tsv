@@ -1,0 +1,5 @@
+#contig	start	end	contig_len	chrA	chrB	decision	evidence
+ptg000002l	16694693	16705846	18738199	NC_064034.1	NC_064042.1	split (approved 2026-12-06)	likely repeat-mediated misjoin (no spanning reads, clipped reads, male reads stop)
+ptg000005l	11520164	11522064	18244475	NC_064044.1	NC_064042.1	split (approved 2026-12-06)	REAL heterozygous female-only junction (45 spanning reads, 0 clipped; also in female hap1 h1tg000006l). Split in primary only; see notes/chr11_chr9_junction
+ptg000007l	13351484	13389764	18993817	NC_064039.1	NC_064034.1	split (approved 2026-12-06)	likely repeat-mediated misjoin (no spanning reads, clipped reads, male reads stop)
+ptg000015l	2590385	3106626	18300536	NC_064035.1	NC_064038.1	split (approved 2026-12-06)	likely repeat-mediated misjoin (no spanning reads, clipped reads, male reads stop)
