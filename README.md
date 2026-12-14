@@ -11,8 +11,13 @@ This directory contains the following:
 | Scaffolding of primary contigs | stages 04, 04b | done |
 | Cross-reference backfilling (gap filling from the other sex) | stage 05 | done |
 | Backfilling from current reference assemblies | — | to add |
-| QC (including cnidarian BUSCO) | stages 07, 07b | running; cnidarian lineage to add |
-| Gene model prediction | stages 08–12 | written, not yet run |
+| QC (including cnidarian BUSCO) | stages 07, 07b | done; cnidarian lineage to add |
+| Repeat annotation and soft-masking | stage 08 | done |
+| Gene model prediction (BRAKER3 + Liftoff + Helixer, merged) | stages 09–12 | done |
+| Gene-set QC (BUSCO, OMArk) | stage 13 | done |
+| Non-coding RNA (tRNAs, rRNAs) | stage 14 | done |
+| Functional annotation (InterProScan, eggNOG-mapper, Swiss-Prot) | stage 15 | done |
+| Male vs female whole-genome comparison | stage 16 | done |
 | Gene model validation with RNA-seq across conditions and development | `data/rnaseq_runs.tsv`, stage 10 | in progress |
 | Manual annotation cleanup | — | to add |
 
@@ -20,7 +25,7 @@ The rest of this README describes the pipeline: chromosome-level assembly and an
 
 Each sex is assembled blind from the other. Contigs are placed on chromosomes against a published reference, after every contig that spans two reference chromosomes has been tested with read evidence. Gaps are then filled, first from the animal's own haplotigs and then from the other sex. Every base borrowed from the other sex is tracked, so the two assemblies can later be compared for sex-specific sequence. The structure follows the *Hydractinia* genome paper ([Kon-Nanjo et al. 2023](https://doi.org/10.1093/g3journal/jkad107)), with current tools.
 
-> Status: assembly stages (00–07b) have been run end to end. Annotation stages (08–16) are being run now; their scripts will be added here once tested. See [CHANGELOG.md](CHANGELOG.md).
+> Status: assembly (00–07b) and annotation (08–16) stages have been run end to end for both sexes. Comparative-genomics stages will be added on publication. See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -42,8 +47,8 @@ Each sex is assembled blind from the other. Contigs are placed on chromosomes ag
             ─► 08 RepeatModeler2 + RepeatMasker
             ─► 09 Liftoff  │ 10 BRAKER3  │ 11 Helixer (GPU, optional)
             ─► 12 merge gene models, filter, stable IDs
-            ─► 13 gene QC (BUSCO proteins, OMArk)
-            ─► 14 ncRNA (tRNAscan-SE, barrnap, Rfam optional)
+            ─► 13 gene QC (BUSCO proteins, OMAmer + OMArk)
+            ─► 14 ncRNA (tRNAscan-SE; rRNA with Infernal + Rfam models; Rfam cmscan optional)
             ─► 15 functional annotation (InterProScan, eggNOG-mapper, DIAMOND/Swiss-Prot)
             ─► 16 male vs female: SyRI + plotsr + dotplot
 ```
@@ -60,6 +65,8 @@ Each sex is assembled blind from the other. Contigs are placed on chromosomes ag
 | Gap filling | RagTag `patch --fill-only --aligner minimap2`: own haplotigs, then the other sex | Only existing gaps are filled. Provenance is read from RagTag's AGPs, so every borrowed base is known exactly. |
 | Gene prediction | BRAKER3 + Liftoff (+ Helixer), merged with AGAT | Evidence-based models first; lifted and ab initio models fill gaps. |
 | Gene-set QC | BUSCO + OMArk | OMArk also flags contaminant and fragmented proteins. |
+| Repeats | RepeatModeler2 (with LTR discovery) + RepeatMasker, Dfam 4.0 via FamDB | A species-specific library first; Dfam supplies curated classifications. |
+| Function | InterProScan + eggNOG-mapper + DIAMOND vs Swiss-Prot | Swiss-Prot instead of nr: faster, and curated names. |
 
 > **Reporting "chromosome-level without Hi-C":** order and orientation *between* contigs come from the reference. Describe it that way, e.g. "contigs were ordered and oriented with RagTag against jaNemVect1.1; no Hi-C data were used". Stage 07 reports how many chromosomes are a single contig and how many have telomeres at both ends.
 
@@ -87,6 +94,7 @@ One-off downloads are done by two setup jobs:
 
 - `./submit.sh setup refs` before phase 2: mito reference, FCS-adaptor.
 - `./submit.sh setup annot` before phase 4: RefSeq gene models for Liftoff, OrthoDB and cnidarian proteins, the public RNA-seq in `data/rnaseq_runs.tsv`, missing conda environments, and Helixer models. It also writes `${REFDIR}/annotation_modules.txt`, a record of what the BRAKER and Helixer modules provide.
+- `./submit.sh setup func` before phase 4: Swiss-Prot, eggNOG-mapper data, the OMArk database and, if the site module does not work, InterProScan. Stages 13 and 15 wait for it if it is still running.
 
 ### References and databases (`${REFDIR}`)
 
@@ -103,7 +111,8 @@ One-off downloads are done by two setup jobs:
 | In-house RNA-seq (optional, single-end) | Any FASTQ already on disk, listed in a TSV (`id`, path); symlinked, not copied. Not used for Horkan et al. 2026. | `LOCAL_RNASEQ_TSV` |
 | BUSCO lineages | downloaded automatically by stages 07 and 13 | `BUSCO_LINEAGES` |
 | compleasm library | `compleasm download metazoa -L <dir>` | `COMPLEASM_LIB` |
-| eggNOG, Swiss-Prot, OMArk | see the tools' documentation | `EGGNOG_DATA_DIR`, `SWISSPROT_FA`, `OMARK_DB` |
+| eggNOG-mapper data, Swiss-Prot, OMArk LUCA database, InterProScan | `./submit.sh setup func` | `EGGNOG_DATA_DIR`, `SWISSPROT_FA`, `OMARK_DB`, `INTERPROSCAN_*` |
+| Dfam 4.0 FamDB (root + curated partitions) | Dfam, fetched by stage 08 | `DFAM_*` |
 
 **Chromosome name map.** Stage 06 needs `chr_map.tsv` (reference accession → `chrN`, 15 lines):
 
@@ -122,7 +131,7 @@ Submit each phase from the cluster's login node. Jobs are named `<JOB_PREFIX>_<s
 | 2. Clean and scaffold | `./submit.sh phase2 <sex>` | Review `04_scaffold/low_confidence_placements.tsv`. |
 | 2b. Test cross-chromosome contigs | `./submit.sh 04b <sex>` | **Checkpoint:** read `04b_check_joins/joins_report.tsv`. List the joins to split in `04b_check_joins/breaks.tsv` and rerun `./submit.sh 04 <sex>`. |
 | 3. Patch, finalise, QC | `./submit.sh phase3 <sex>` (after phase 2 of **both** sexes) | **Checkpoint:** `07_qc/qc_summary.tsv`, dotplots, Merqury spectra, `07b_extra/summary.tsv`. |
-| 4. Annotate | `./submit.sh phase4 <sex>` | Review `13_gene_qc/gene_qc_summary.tsv`. |
+| 4. Annotate | `./submit.sh setup annot` and `./submit.sh setup func`, then `./submit.sh phase4 <sex>` | Review `13_gene_qc/gene_qc_summary.tsv`. Re-running `phase4` skips finished stages and stages still queued. |
 | 5. Compare sexes | `./submit.sh compare both` | |
 
 Single stage: `./submit.sh 07 male`. Wait for another job: `./submit.sh 05 male --after 123456`.
@@ -150,7 +159,7 @@ The decisions made at each checkpoint for the published assemblies are recorded 
 
 1. Download the raw HiFi reads ⟨SRA/ENA accessions to be added on publication⟩ and set `HIFI_READS` in `config.sh`.
 2. Set `PROJECT_DIR`, the FCS paths and module names for your cluster; leave everything else as in `config.example.sh`.
-3. Run `./submit.sh setup refs`, phases 1–3, `./submit.sh setup annot`, phase 4 and `compare` as above. Stage 04 applies the published splits automatically.
+3. Run `./submit.sh setup refs`, phases 1–3, `./submit.sh setup annot`, `./submit.sh setup func`, phase 4 and `compare` as above. Stage 04 applies the published splits automatically.
 
 The break list identifies contigs by name, position and length. It applies only to the identical assembly, made from the same reads with the same hifiasm version (0.25.0-r726). If a contig's length differs, stage 04 stops with an explanation; then run stage 04b and review the joins yourself. Exact software versions are listed in `software_versions.tsv` ⟨to be added⟩.
 
@@ -164,7 +173,11 @@ The break list identifies contigs by name, position and length. It applies only 
 | `04b_check_joins/joins_report.tsv`, `*.bam` | Read evidence for each cross-chromosome contig (BAMs for IGV) |
 | `07_qc/qc_summary.tsv`, `07_qc/multiqc/` | Assembly metrics |
 | `07b_extra/summary.tsv`, `*.bed` | Sequence classes, incl. `hemizygous_absent_in_other_sex.bed` (sex-specific candidates) |
-| `08_repeats/`, `12_genes/`, `13_gene_qc/`, `15_functional/` | Annotation |
+| `08_repeats/` | Repeat library, RepeatMasker GFF, soft-masked genome, repeat landscape |
+| `12_genes/` | Final gene set (GFF3; protein, CDS and transcript FASTA, all isoforms and longest per gene); `model_source` tags each gene BRAKER3, Liftoff or Helixer |
+| `13_gene_qc/gene_qc_summary.tsv` | BUSCO and OMArk on the proteome |
+| `14_ncrna/` | tRNA and rRNA genes |
+| `15_functional/` | Functional GFF3 and a per-gene annotation table |
 | `work/compare_sexes/` | SyRI, plotsr, dotplot |
 
 `scripts/report_versions.sh` writes `software_versions.tsv` for the Methods.
@@ -181,7 +194,7 @@ Merqury QV > 50; hap1 + hap2 k-mer completeness > 97%; BUSCO metazoa C > 93%, D 
 
 ## 6. Citation and licence
 
-See [CITATION.cff](CITATION.cff). Please also cite the tools below. Licence: see [LICENSE](LICENSE).
+See [CITATION.cff](CITATION.cff). Please also cite the tools below. Licence: MIT, see [LICENSE](LICENSE).
 
 ## References
 
@@ -210,6 +223,14 @@ See [CITATION.cff](CITATION.cff). Please also cite the tools below. Licence: see
 - InterProScan 5: Jones et al. 2014, *Bioinformatics*. https://doi.org/10.1093/bioinformatics/btu031
 - eggNOG-mapper v2: Cantalapiedra et al. 2021, *Mol Biol Evol*. https://doi.org/10.1093/molbev/msab293
 - tRNAscan-SE 2.0: Chan et al. 2021, *Nucleic Acids Res*. https://doi.org/10.1093/nar/gkab688
+- Infernal 1.1: Nawrocki & Eddy 2013, *Bioinformatics*. https://doi.org/10.1093/bioinformatics/btt509
+- Rfam 14: Kalvari et al. 2021, *Nucleic Acids Res*. https://doi.org/10.1093/nar/gkaa1047
+- Dfam: Storer et al. 2021, *Mobile DNA*. https://doi.org/10.1186/s13100-020-00230-y
+- RepeatMasker: Smit, Hubley & Green. https://www.repeatmasker.org
+- OrthoDB v11: Kuznetsov et al. 2023, *Nucleic Acids Res*. https://doi.org/10.1093/nar/gkac998
+- OMAmer: Rossier et al. 2021, *Bioinformatics*. https://doi.org/10.1093/bioinformatics/btab219
+- DIAMOND: Buchfink et al. 2021, *Nat Methods*. https://doi.org/10.1038/s41592-021-01101-x
+- UniProt/Swiss-Prot: The UniProt Consortium 2023, *Nucleic Acids Res*. https://doi.org/10.1093/nar/gkac1052
 - SyRI: Goel et al. 2019, *Genome Biol*. https://doi.org/10.1186/s13059-019-1911-0
 - plotsr: Goel & Schneeberger 2022, *Bioinformatics*. https://doi.org/10.1093/bioinformatics/btac196
 - tidk: https://github.com/tolkit/telomeric-identifier

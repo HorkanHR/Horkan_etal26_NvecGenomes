@@ -1,0 +1,8 @@
+name: nvec_repeats
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - repeatmodeler>=2.0.5
+  - repeatmasker>=4.1.7
+  - seqkit

@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this pipeline, please cite it as below, and cite the individual tools it runs (see README)."
 title: "Horkan_etal26_NvecGenomes: HiFi-only chromosome-level assembly and annotation of male and female Nematostella vectensis"
-version: 0.1.0
-date-released: 2026-12-07
+version: 0.2.0
+date-released: 2026-12-14
 authors:
   - family-names: Horkan
     given-names: Helen R.
@@ -11,3 +11,4 @@ authors:
     given-names: Matthew C.
     affiliation: Stowers Institute for Medical Research
 repository-code: "https://github.com/HorkanHR/Horkan_etal26_NvecGenomes"
+license: MIT

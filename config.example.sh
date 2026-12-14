@@ -134,6 +134,12 @@ SWISSPROT_FA="${REFDIR}/uniprot/uniprot_sprot.fasta"
 OMARK_DB="${REFDIR}/omark/LUCA.h5"
 RFAM_CM_DIR=""                    # optional: dir with Rfam.cm + Rfam.clanin for cmscan; "" to skip
 
+# Repeat classification (stage 08): Dfam FamDB root + curated-consensus partitions.
+# RepeatClassifier and RepeatMasker 4.2 need these; fetched by the setup job or stage 08.
+DFAM_DIR="${REFDIR}/dfam"
+DFAM_URL="https://www.dfam.org/releases/Dfam_4.0/families/FamDB"
+DFAM_FILES="dfam40.0.h5 dfam40.curated.consensus.0.h5"
+
 # ---- Software ---------------------------------------------------------------
 # Conda environments (create from envs/*.yml; see README §1)
 ENV_ASM="nvec_asm"

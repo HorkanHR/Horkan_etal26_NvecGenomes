@@ -1,0 +1,13 @@
+name: nvec_annot
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - liftoff>=1.6.3
+  - agat>=1.4
+  - gffread
+  - trnascan-se>=2.0.12
+  - infernal
+  - seqkit
+  - omark
+  - omamer

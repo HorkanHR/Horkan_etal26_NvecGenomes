@@ -64,10 +64,49 @@ copy_augustus_config() {
   log "AUGUSTUS config copied from ${sif}:$(cat "${dest}.src")"
 }
 
+# setup_famdb: RepeatClassifier and RepeatMasker 4.2 read Dfam through FamDB, which the
+# conda package installs without data. Fetch the Dfam root + curated-consensus partitions
+# into DFAM_DIR (once) and point FamDB at them via famdb.conf. Call after use_env.
+setup_famdb() {
+  local f famdb tmp
+  mkdir -p "${DFAM_DIR}"
+  # intent: male and female jobs may run this at the same moment on a shared filesystem.
+  # Each job downloads and unpacks into its own temp folder, then renames the finished file
+  # into place (an atomic rename), so no job ever sees or touches a half-written file.
+  tmp=$(mktemp -d "${DFAM_DIR}/.tmp.${SLURM_JOB_ID:-$$}.XXXX")
+  for f in ${DFAM_FILES}; do
+    [[ -s "${DFAM_DIR}/${f}" ]] && continue
+    log "downloading Dfam ${f}"
+    curl -fsSL --retry 5 -o "${tmp}/${f}.gz" "${DFAM_URL}/${f}.gz"
+    curl -fsSL --retry 5 -o "${tmp}/${f}.gz.md5" "${DFAM_URL}/${f}.gz.md5"
+    # intent: verify the download before unpacking (md5 file lists "<sum>  <name>")
+    [[ "$(md5sum "${tmp}/${f}.gz" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "${tmp}/${f}.gz.md5")" ]] \
+      || { echo "ERROR: md5 mismatch for ${f}.gz" >&2; rm -rf "${tmp}"; return 1; }
+    gunzip "${tmp}/${f}.gz"
+    mv -f "${tmp}/${f}" "${DFAM_DIR}/${f}"
+  done
+  rm -rf "${tmp}"
+  famdb=$(ls "${CONDA_PREFIX:-/nonexistent}"/share/famdb-*/famdb.py 2>/dev/null | head -1)
+  [[ -n "${famdb}" ]] || famdb=$(readlink -f "$(command -v famdb.py)")
+  [[ -s "${famdb}" ]] || { echo "ERROR: famdb.py not found in the repeats env" >&2; return 1; }
+  # intent: write famdb.conf only if it differs, and via temp file + rename, so a job starting
+  # alongside another never truncates the file while the other is reading it
+  local conf want
+  conf="$(dirname "${famdb}")/famdb.conf"
+  want=$(printf '[famdb]\nFAMDB_DATA_DIR = %s' "${DFAM_DIR}")
+  if [[ "$(cat "${conf}" 2>/dev/null)" != "${want}" ]]; then
+    echo "${want}" > "${conf}.${SLURM_JOB_ID:-$$}" && mv -f "${conf}.${SLURM_JOB_ID:-$$}" "${conf}"
+  fi
+  local info
+  info=$(python3 "${famdb}" info 2>&1) || { echo "${info}" >&2; echo "ERROR: FamDB cannot read ${DFAM_DIR}" >&2; return 1; }
+  echo "${info}" | sed -n '1,6p'
+  log "FamDB -> ${DFAM_DIR}"
+}
+
 need() { for f in "$@"; do [[ -s "$f" ]] || { echo "ERROR: missing input: $f" >&2; exit 1; }; done; }
 
 # Mark a stage finished so re-runs/downstream stages can check
-done_flag() { touch "$1/.done"; log "finished -> $1"; }
+done_flag() { date > "$1/.done"; log "finished -> $1"; }   # non-empty: need() checks -s
 
 # Standard per-sample paths
 require_sample() {

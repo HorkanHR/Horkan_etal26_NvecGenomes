@@ -12,9 +12,12 @@
 #   phase2  = 03 -> 04                                          [run for BOTH sexes]
 #   phase3  = 05 -> 06 -> 07 -> 07b                             [after phase2 of both sexes]
 #   phase4  = 08 -> {09,10,11} -> 12 -> {13,14,15}              [annotation]
+#             re-running phase4 skips stages that finished (.done) and stages still queued or
+#             running under the same job name (stage 12 then waits for that job)
 #   compare = 16  (sample argument ignored; uses both sexes)
 #   setup   = one-off downloads:  ./submit.sh setup refs   (before phase 2)
 #                                 ./submit.sh setup annot  (before phase 4)
+#                                 ./submit.sh setup func   (databases for 13/15; phase4 waits for it)
 #
 # Every job is named <JOB_PREFIX>_<stage>_<sample>; JOB_PREFIX is set in config.sh.
 # =============================================================================
@@ -22,7 +25,7 @@ set -euo pipefail
 PIPELINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${PIPELINE_DIR}/config.sh"
 
-usage() { sed -n '3,20p' "$0"; exit 1; }
+usage() { sed -n '3,22p' "$0"; exit 1; }
 [[ $# -ge 2 ]] || usage
 TARGET="$1"; SAMPLE="$2"; shift 2
 AFTER=""; DRY=false
@@ -51,7 +54,10 @@ submit_one() {
   [[ -n "$dep" ]] && args+=(--dependency="afterok:${dep}" --kill-on-invalid-dep=yes)
   [[ -n "${MAIL_USER:-}" ]] && args+=(--mail-user="${MAIL_USER}" --mail-type="${MAIL_TYPE:-END,FAIL}")
   if $DRY; then echo "sbatch ${args[*]} ${script}" >&2; echo "DRY${st}"; return; fi
-  local id; id=$(sbatch "${args[@]}" "${script}")
+  # stop if sbatch refused the job, so later stages are never submitted without their dependency
+  local id; id=$(sbatch "${args[@]}" "${script}") || true
+  [[ "${id%%;*}" =~ ^[0-9]+$ ]] || { echo "ERROR: sbatch did not submit ${name}${dep:+ (dependency ${dep})}; nothing after it was submitted" >&2; exit 1; }
+  id="${id%%;*}"
   echo "submitted ${name} -> ${id}${dep:+ (after ${dep})}" >&2
   echo "${id}"
 }
@@ -77,15 +83,33 @@ case "$TARGET" in
     j5=$(submit_one 05 "$AFTER"); j6=$(submit_one 06 "$j5"); j7=$(submit_one 07 "$j6")
     submit_one 07b "$j7" >/dev/null ;;
   phase4)
-    j8=$(submit_one 08 "$AFTER")
-    deps="$(submit_one 09 "$j8"):$(submit_one 10 "$j8")"
-    [[ "${RUN_HELIXER}" == true ]] && deps+=":$(submit_one 11 "$j8")"
-    j12=$(submit_one 12 "$deps")
-    for st in 13 14 15; do submit_one "$st" "$j12" >/dev/null; done ;;
+    # A stage is not submitted again if it finished (.done) or if a job with its name is
+    # still queued/running; stage 12 waits for the 09-11 jobs submitted here and those running.
+    SW="${WORKDIR}/${SAMPLE}"; RUNNING=""
+    want() { local q
+             [[ -e "${SW}/$2/.done" ]] && { echo "skip (already done): $1" >&2; return 1; }
+             q=$(squeue -h -u "${USER}" -t PENDING,RUNNING -n "${JOB_PREFIX:-${USER}}_$1_${SAMPLE}" -o %i 2>/dev/null | head -1)
+             [[ -n "$q" ]] && { echo "skip (job ${q} still queued/running): $1" >&2; RUNNING+=":${q}"; return 1; }
+             return 0; }
+    j8=""; want 08 08_repeats && j8=$(submit_one 08 "$AFTER")
+    deps=""
+    want 09 09_liftoff && deps+=":$(submit_one 09 "${j8:-$AFTER}")"
+    want 10 10_braker && deps+=":$(submit_one 10 "${j8:-$AFTER}")"
+    [[ "${RUN_HELIXER}" == true ]] && want 11 11_helixer && deps+=":$(submit_one 11 "${j8:-$AFTER}")"
+    deps="${deps}${RUNNING}"; deps="${deps#:}"
+    j12=""; want 12 12_genes && j12=$(submit_one 12 "${deps:-${j8:-$AFTER}}")
+    [[ -n "$j12" ]] || j12="${RUNNING##*:}"   # stage 12 already queued/running: wait for that job
+    # 13 and 15 also wait for a queued/running `setup func` job (their databases)
+    jsf=$(squeue -h -u "${USER}" -t PENDING,RUNNING -n "${JOB_PREFIX:-${USER}}_setup_func" -o %i 2>/dev/null | head -1)
+    for pair in 13:13_gene_qc 14:14_ncrna 15:15_functional; do
+      d="$j12"; [[ "${pair%%:*}" != 14 && -n "$jsf" ]] && d="${d:+${d}:}${jsf}"
+      want "${pair%%:*}" "${pair#*:}" && submit_one "${pair%%:*}" "$d" >/dev/null
+    done
+    true ;;   # a skipped last stage must not make the whole command fail (breaks `&&` chains)
   04b|07b)
     submit_one "$TARGET" "$AFTER" >/dev/null ;;
   setup)
-    [[ "$SAMPLE" == refs || "$SAMPLE" == annot ]] || { echo "setup expects 'refs' or 'annot'"; exit 1; }
+    [[ "$SAMPLE" == refs || "$SAMPLE" == annot || "$SAMPLE" == func ]] || { echo "setup expects 'refs', 'annot' or 'func'"; exit 1; }
     SCRIPT_NAME="setup_${SAMPLE}" submit_one setup "$AFTER" >/dev/null ;;
   compare)
     SAMPLE=both; submit_one 16 "$AFTER" >/dev/null ;;

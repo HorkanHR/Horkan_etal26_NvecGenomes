@@ -1,0 +1,21 @@
+#run	bioproject	sample	sex_or_stage	why_included
+ERR10123674	PRJEB50784	DToL transcriptome (jaNemVect1 specimen)	adult	same animal as the reference assembly
+SRR987324	PRJNA213177	nemvec_adult_female	adult female	sex-specific expression
+SRR987326	PRJNA213177	nemvec_adult_female	adult female	sex-specific expression
+SRR987328	PRJNA213177	nemvec_adult_male	adult male	sex-specific expression
+SRR18643501	PRJNA823660	mesentery (female)	adult female	mesenteries carry the gonads
+SRR27497334	PRJNA823660	mesentery (male)	adult male	mesenteries carry the gonads
+SRR987318	PRJNA213177	nemvec_egg	egg	development
+SRR987319	PRJNA213177	nemvec_blastula	blastula	development
+SRR987320	PRJNA213177	nemvec_gastrula	gastrula	development
+SRR12775979	PRJNA667495	post-gastrula	post-gastrula	development
+SRR27497336	PRJNA823660	2day_rep2	2-day planula	development
+SRR987321	PRJNA213177	nemvec_planula_r1	planula	development
+SRR36896998	PRJNA1405619	bodywall_1	adult tissue	tissue diversity
+SRR36896995	PRJNA1405619	oraldisk_1	adult tissue	tissue diversity
+SRR36896992	PRJNA1405619	pharynx_1	adult tissue	tissue diversity
+SRR36896989	PRJNA1405619	tentacle_1	adult tissue	tissue diversity
+ERR1368846	PRJEB13676	nematosome transcriptome	adult tissue	tissue diversity
+SRR6320843	PRJNA419631	regeneration uncut	adult	regeneration
+SRR6320854	PRJNA419631	regeneration 24 hpa	adult	regeneration
+SRR6320863	PRJNA419631	regeneration 96 hpa	adult	regeneration

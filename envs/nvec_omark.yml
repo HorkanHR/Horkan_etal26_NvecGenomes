@@ -1,0 +1,24 @@
+# OMArk gene-set QC (stage 13). Separate env: OMArk < 0.5 reads no conserved HOGs from the
+# current OMA LUCA.h5 (ZeroDivisionError in organize_results), so pin the version tested.
+# The scientific stack comes from conda-forge (a pip-installed pandas was broken on cerebro:
+# "module 'pandas' has no attribute 'DataFrame'"); pip adds only omamer and omark.
+# OMAmer search itself runs from nvec_annot (stage 13).
+name: nvec_omark
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - six
+  - numpy
+  - pandas
+  - pytables
+  - numba
+  - biopython
+  - matplotlib
+  - jinja2
+  - tqdm
+  - ete3
+  - pip:
+      - omamer==2.2.1
+      - omark==0.5.0
